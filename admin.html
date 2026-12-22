@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin - Boost Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body>
+<div class="layout">
+<nav class="side"><h3>&#128737; Admin</h3>
+<a data-p="dash" class="active">Dashboard</a><a data-p="topups">Top-ups</a><a data-p="orders">Orders</a>
+<a data-p="services">Services</a><a data-p="users">Users</a><a data-p="settings">Settings (ABA)</a><a onclick="logout()">Logout</a></nav>
+<main class="main"><div id="msg" class="msg"></div>
+
+<section id="dash" class="panel show"><h2>Admin Dashboard</h2><br>
+<div class="grid" id="stats"></div></section>
+
+<section id="topups" class="panel"><h2>ផ្ទៀងផ្ទាត់ការបញ្ចូលប្រាក់</h2><p>ពិនិត្យក្នុងកម្មវិធី ABA ថាលុយចូលពិតមុនអនុម័ត។</p><br>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>អ្នកប្រើ</th><th>ចំនួន</th><th>Ref</th><th>Slip</th><th>ស្ថានភាព</th><th>ថ្ងៃ</th><th></th></tr></thead><tbody id="tl"></tbody></table></div></section>
+
+<section id="orders" class="panel"><h2>Orders</h2><br>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>អ្នកប្រើ</th><th>សេវា</th><th>Link</th><th>ចំនួន</th><th>តម្លៃ</th><th>ស្ថានភាព</th><th></th></tr></thead><tbody id="ol"></tbody></table></div></section>
+
+<section id="services" class="panel"><h2>Services</h2><br>
+<div class="card" style="margin-bottom:16px"><div class="grid" style="margin:0">
+<div><label>Platform</label><select id="s_pl"><option value="facebook">facebook</option><option value="tiktok">tiktok</option></select></div>
+<div><label>ឈ្មោះ</label><input id="s_n"></div><div><label>តម្លៃ/1000 ($)</label><input id="s_p" type="number" step="0.01"></div>
+<div><label>Min</label><input id="s_mi" type="number" value="100"></div><div><label>Max</label><input id="s_ma" type="number" value="10000"></div>
+<div><label>សកម្ម</label><select id="s_a"><option value="1">បាទ/ចាស</option><option value="0">ទេ</option></select></div></div>
+<input type="hidden" id="s_id"><br><button class="btn" onclick="saveSvc()">រក្សាទុក</button> <button class="btn gray" onclick="clearSvc()">សម្អាត</button></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Platform</th><th>ឈ្មោះ</th><th>តម្លៃ</th><th>Min-Max</th><th>សកម្ម</th><th></th></tr></thead><tbody id="sl"></tbody></table></div></section>
+
+<section id="users" class="panel"><h2>Users</h2><br>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>ឈ្មោះ</th><th>អ៊ីមែល</th><th>សមតុល្យ</th><th>Role</th><th></th></tr></thead><tbody id="ul"></tbody></table></div></section>
+
+<section id="settings" class="panel"><div class="card" style="max-width:520px"><h2>ការកំណត់ ABA</h2>
+<label>ឈ្មោះគណនី ABA (បង្ហាញដល់អតិថិជន)</label><input id="st_n" maxlength="80">
+<label>ចំនួនបញ្ចូលប្រាក់អប្បបរមា ($)</label><input id="st_m" type="number" step="0.5" min="0.5">
+<label>រូប ABA QR របស់អ្នក (PNG/JPG)</label><input id="st_q" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="st_img" class="qr" style="display:none;margin-top:12px"><br><br>
+<button class="btn green" onclick="saveSet()">រក្សាទុក</button></div></section>
+</main></div>
+<script src="/common.js"></script>
+<script>
+const SL={pending:'រង់ចាំ',processing:'កំពុងដំណើរការ',completed:'បានបញ្ចប់',cancelled:'បានបោះបង់',approved:'អនុម័ត',rejected:'បដិសេធ'};
+const tag=s=>`<span class="tag ${esc(s)}">${esc(SL[s]||s)}</span>`;
+let svcs=[],qrData;
+window.onShow=p=>({dash:stats,topups:topups,orders:orders,services:services,users:users,settings:settings}[p]||(()=>{}))();
+async function stats(){const s=await api('/api/admin/stats');
+ const c=(t,v)=>`<div class="card">${t}<b>${v}</b></div>`;
+ $('stats').innerHTML=c('អ្នកប្រើ',s.users)+c('កម្ម៉ង់សរុប',s.orders)+c('កម្ម៉ង់រង់ចាំ',s.pendingOrders)+c('Top-up រង់ចាំ',s.pendingTopups)+c('ចំណូលពីកម្ម៉ង់',money(s.revenue))+c('ប្រាក់បញ្ចូលសរុប',money(s.deposits));}
+async function topups(){const t=await api('/api/admin/topups');
+ $('tl').innerHTML=t.map(x=>`<tr><td>${x.id}</td><td>${esc(x.username)}</td><td>${money(x.amount)}</td><td>${esc(x.ref)}</td>
+ <td>${x.has_slip?`<button class="btn sm gray" onclick="slip(${x.id})">មើល</button>`:'-'}</td><td>${tag(x.status)}</td><td>${fdate(x.created)}</td>
+ <td>${x.status==='pending'?`<button class="btn sm green" onclick="tdec(${x.id},'approve')">អនុម័ត</button> <button class="btn sm gray" onclick="tdec(${x.id},'reject')">បដិសេធ</button>`:''}</td></tr>`).join('')||'<tr><td colspan=8>មិនមាន</td></tr>'}
+async function tdec(id,a){if(!confirm(a==='approve'?'បញ្ជាក់ថាលុយចូលពិតក្នុង ABA?':'បដិសេធសំណើនេះ?'))return;
+ try{await api(`/api/admin/topups/${id}/${a}`,'POST');topups()}catch(e){say(e.message)}}
+async function slip(id){const d=await api(`/api/admin/topups/${id}/slip`);const w=window.open('','_blank');if(w){const i=w.document.createElement('img');i.src=d.slip;i.style.maxWidth='100%';w.document.body.appendChild(i)}}
+async function orders(){const o=await api('/api/admin/orders');
+ $('ol').innerHTML=o.map(x=>`<tr><td>${x.id}</td><td>${esc(x.username)}</td><td>${esc(x.service_name)}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis"><a target="_blank" rel="noopener noreferrer" href="${esc(x.link)}">${esc(x.link)}</a></td><td>${x.qty}</td><td>${money(x.price)}</td><td>${tag(x.status)}</td>
+ <td>${['cancelled','completed'].includes(x.status)?'':`<select onchange="ost(${x.id},this.value)"><option value="">ប្តូរ...</option><option value="processing">កំពុងដំណើរការ</option><option value="completed">បានបញ្ចប់</option><option value="cancelled">បោះបង់ + សងប្រាក់</option></select>`}</td></tr>`).join('')||'<tr><td colspan=8>មិនមាន</td></tr>'}
+async function ost(id,v){if(!v)return;if(v==='cancelled'&&!confirm('បោះបង់ ហើយសងប្រាក់ទៅអតិថិជន?'))return orders();
+ try{await api(`/api/admin/orders/${id}/status`,'POST',{status:v});orders()}catch(e){say(e.message)}}
+async function services(){svcs=await api('/api/admin/services');
+ $('sl').innerHTML=svcs.map(s=>`<tr><td>${s.id}</td><td>${esc(s.platform)}</td><td>${esc(s.name)}</td><td>${money(s.price)}</td><td>${s.min}-${s.max}</td><td>${s.active?'✔':'✖'}</td><td><button class="btn sm" onclick="editSvc(${s.id})">កែ</button></td></tr>`).join('')}
+function editSvc(id){const s=svcs.find(x=>x.id===id);$('s_id').value=s.id;$('s_pl').value=s.platform;$('s_n').value=s.name;$('s_p').value=s.price;$('s_mi').value=s.min;$('s_ma').value=s.max;$('s_a').value=s.active;scrollTo(0,0)}
+function clearSvc(){['s_id','s_n','s_p'].forEach(i=>$(i).value='')}
+async function saveSvc(){try{await api('/api/admin/services','POST',{id:+$('s_id').value||undefined,platform:$('s_pl').value,name:$('s_n').value,price:+$('s_p').value,min:+$('s_mi').value,max:+$('s_ma').value,active:+$('s_a').value});clearSvc();services();say('រក្សាទុករួច',true)}catch(e){say(e.message)}}
+async function users(){const u=await api('/api/admin/users');
+ $('ul').innerHTML=u.map(x=>`<tr><td>${x.id}</td><td>${esc(x.username)}</td><td>${esc(x.email)}</td><td>${money(x.balance)}</td><td>${esc(x.role)}</td>
+ <td>${x.role==='admin'?'':`<button class="btn sm ${x.banned?'green':'gray'}" onclick="ban(${x.id},${x.banned?0:1})">${x.banned?'ដោះ Ban':'Ban'}</button>`}</td></tr>`).join('')}
+async function ban(id,b){await api(`/api/admin/users/${id}/ban`,'POST',{banned:b});users()}
+async function settings(){const s=await api('/api/admin/settings');$('st_n').value=s.aba_name;$('st_m').value=s.min_topup;
+ if(s.aba_qr){$('st_img').src=s.aba_qr;$('st_img').style.display='block'}}
+$('st_q').onchange=async()=>{try{qrData=await fileToDataURL($('st_q').files[0]);$('st_img').src=qrData;$('st_img').style.display='block'}catch(e){say(e.message)}};
+async function saveSet(){try{const b={aba_name:$('st_n').value,min_topup:$('st_m').value};if(qrData)b.aba_qr=qrData;
+ await api('/api/admin/settings','POST',b);say('រក្សាទុករួច',true)}catch(e){say(e.message)}}
+(async()=>{try{const me=await api('/api/me');if(me.role!=='admin')return location.href='/app.html'}catch(e){return}tabs();stats()})();
+</script></body></html>
